@@ -103,7 +103,8 @@ def system_prompt(profile: RegionalProfile) -> str:
         "in the metadata.\n"
         "- Sports gets at most one secondary story and one Speed read per section. Every sports item names "
         "the sport and, for colleges, men's or women's (e.g. \"No. 8 Arizona men's basketball\"), in the "
-        "headline when it fits and always in the first sentence.\n"
+        "headline when it fits and always in the first sentence. That includes Speed reads: the SPORTS label "
+        "does not count, so write the sport itself (basketball, football, baseball...) in the item's text.\n"
         "- The subject names the lead's city when it isn't obvious from the story.\n"
     )
 
@@ -176,6 +177,7 @@ def create_regional_edition(
     day: date,
 ) -> RegionalEdition:
     from .editor import (  # local import: editor imports this module
+        GENERATION_ATTEMPTS,
         MIN_CANDIDATES_PER_COUNTRY,
         OPENAI_MAX_RETRIES,
         _generate_structured_output,
@@ -188,7 +190,11 @@ def create_regional_edition(
     if min(counts.values()) < MIN_CANDIDATES_PER_COUNTRY:
         raise RuntimeError(f"Not enough candidate stories to publish safely: {counts}")
 
+    attempts = 0
+
     def build() -> RegionalEdition:
+        nonlocal attempts
+        attempts += 1
         payload = _generate_structured_output(
             api_key=api_key,
             model=model,
@@ -206,7 +212,9 @@ def create_regional_edition(
             edition_date=day.isoformat(),
             date_label=date_label(day),
         )
-        validated = validate_edition(edition, candidates)
+        validated = validate_edition(
+            edition, candidates, strict_sport=attempts < GENERATION_ATTEMPTS
+        )
         assert isinstance(validated, RegionalEdition)
         return validated
 
