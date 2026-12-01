@@ -16,7 +16,17 @@ from typing import Any
 
 import yaml
 
-from .editorial import COUNTRY_SCHEMA, SYSTEM_PROMPT, validate_edition
+from .editorial import (
+    COUNTRY_SCHEMA,
+    STANDARD_SPORTS_EXAMPLES,
+    SYSTEM_PROMPT,
+    validate_edition,
+)
+
+# Who counts as a "major sport" when the regional edition decides what big sports moments must run.
+REGIONAL_SPORTS_EXAMPLES = (
+    "the region's pro teams, its big college programs, and state high school championships"
+)
 from .models import (
     Candidate,
     Region,
@@ -81,7 +91,7 @@ def _places(profile: RegionalProfile) -> str:
 
 def system_prompt(profile: RegionalProfile) -> str:
     """The standard edition's editorial rules, retargeted at this edition's regions."""
-    base = SYSTEM_PROMPT.replace(
+    base = SYSTEM_PROMPT.replace(STANDARD_SPORTS_EXAMPLES, REGIONAL_SPORTS_EXAMPLES).replace(
         "a concise personal morning briefing about Sweden and Indonesia.",
         f"{profile.title}, a concise personal morning briefing about {_places(profile)}.",
     ).replace("Each country gets", "Each region section gets").replace(

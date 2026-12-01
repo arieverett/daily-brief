@@ -189,3 +189,23 @@ def test_prompt_dict_includes_excerpt_only_when_present():
     assert "article_excerpt" not in plain.prompt_dict()
     rich = Candidate(country="Sweden", title="T", url="https://e.com", source="S", excerpt="Body.")
     assert rich.prompt_dict()["article_excerpt"] == "Body."
+
+
+def test_older_sports_story_survives_a_busy_general_news_morning():
+    """Nov 30, 2026: the Sunday-evening Allsvenskan title decider was crowded out of the
+    20 Sweden slots by newer general news. Every feed must get a seat in the pool."""
+    from dataclasses import replace
+
+    general = [
+        replace(candidate(f"Stockholm news item number {index}", source=f"Outlet {index}"),
+                feed="Google News — Stockholm")
+        for index in range(30)
+    ]
+    title_story = replace(
+        candidate("Sirius svenska mästare, Hammarby tappar guldet", source="Fotbollskanalen"),
+        feed="Google News — Sweden sports Swedish",
+    )
+    # Newest-first order, the sports story last (oldest), exactly as deduplicate() hands it over.
+    selected = _select_candidates([*general, title_story], 20)
+    assert title_story in selected
+    assert len(selected) == 20

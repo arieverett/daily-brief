@@ -21,6 +21,8 @@ class Candidate:
     image_url: str = ""
     # Opening paragraphs of the article itself, when the publisher page could be read.
     excerpt: str = ""
+    # Name of the configured feed that found it; used to keep every feed represented in the pool.
+    feed: str = ""
 
     def prompt_dict(self) -> dict[str, str]:
         """Return only the fields the AI editor needs."""

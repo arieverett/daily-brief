@@ -364,6 +364,7 @@ def parse_feed(payload: bytes, feed: dict, cutoff: datetime) -> list[Candidate]:
                 published_at=published_at,
                 summary=clean_text(entry.get("summary", "") or entry.get("description", "")),
                 image_url=extract_image_url(entry),
+                feed=feed.get("name", ""),
             )
         )
     return candidates
@@ -485,8 +486,29 @@ def _ordered_countries(candidates: list[Candidate]) -> list[str]:
     return ordered
 
 
+def _interleave_by_feed(candidates: list[Candidate]) -> list[Candidate]:
+    """Round-robin across feeds, each feed's stories kept in their incoming (newest-first) order.
+
+    Pure recency let a busy news morning push a whole feed out of the pool: on Nov 30, 2026 the
+    Sunday-evening Allsvenskan title decider never reached the editor because ~18 hours of newer
+    general news filled every Sweden slot. Taking one story per feed in turn guarantees each
+    configured beat (sports, culture, economy...) gets a seat at the table.
+    """
+    queues: dict[str, list[Candidate]] = {}
+    for candidate in candidates:
+        queues.setdefault(candidate.feed, []).append(candidate)
+    ordered: list[Candidate] = []
+    while queues:
+        for key in list(queues):
+            ordered.append(queues[key].pop(0))
+            if not queues[key]:
+                del queues[key]
+    return ordered
+
+
 def _select_candidates(candidates: list[Candidate], max_candidates: int) -> list[Candidate]:
-    """Apply a per-source cap and split the global limit fairly across countries."""
+    """Apply a per-source cap, split the global limit fairly across countries, and rotate
+    through feeds within each country so no beat is crowded out by recency alone."""
     countries = _ordered_countries(candidates)
     if not countries or max_candidates <= 0:
         return []
@@ -498,7 +520,8 @@ def _select_candidates(candidates: list[Candidate], max_candidates: int) -> list
         quota = base_quota + (1 if index < remainder else 0)
         source_counts: dict[str, int] = {}
         country_selected = 0
-        for candidate in (item for item in candidates if item.country == country):
+        in_country = [item for item in candidates if item.country == country]
+        for candidate in _interleave_by_feed(in_country):
             source_key = candidate.source.casefold()
             if source_counts.get(source_key, 0) >= SOURCE_STORY_CAP:
                 continue

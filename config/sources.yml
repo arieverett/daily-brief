@@ -33,6 +33,17 @@ feeds:
       - Scandinavian MIND
       - Government Offices of Sweden
       - Sveriges Riksbank
+      # Sports desks (added Nov 30, 2026 after the Allsvenskan title decider was missed).
+      - Fotbollskanalen
+      - Sportbladet
+      - Svensk Fotboll
+      - Svenskfotboll
+      - SVT Sport
+      - TV4 Sport
+      - Radiosporten
+      - Fotbolldirekt
+      - Allsvenskan
+      - SHL
 
   - name: Google News — Stockholm
     country: Sweden
@@ -56,7 +67,18 @@ feeds:
 
   - name: Google News — Sweden sports Swedish
     country: Sweden
-    url: "https://news.google.com/rss/search?q=%28Allsvenskan%20OR%20SHL%20OR%20landslaget%29%20when%3A2d&hl=sv&gl=SE&ceid=SE%3Asv"
+    url: "https://news.google.com/rss/search?q=%28Allsvenskan%20OR%20Damallsvenskan%20OR%20SHL%20OR%20landslaget%20OR%20%22Tre%20Kronor%22%29%20when%3A2d&hl=sv&gl=SE&ceid=SE%3Asv"
+    allowed_sources: *sweden_sources
+
+  # Title races, finals and medals: the "everyone in Sweden is talking about it" sports stories.
+  - name: Google News — Sweden sports titles Swedish
+    country: Sweden
+    url: "https://news.google.com/rss/search?q=%28SM-guld%20OR%20%22svenska%20m%C3%A4stare%22%20OR%20guldet%20OR%20cupfinal%20OR%20VM-guld%20OR%20EM-guld%29%20when%3A2d&hl=sv&gl=SE&ceid=SE%3Asv"
+    allowed_sources: *sweden_sources
+
+  - name: Google News — Sweden sports English
+    country: Sweden
+    url: "https://news.google.com/rss/search?q=%28Sweden%20OR%20Swedish%29%20%28Allsvenskan%20OR%20football%20OR%20hockey%20OR%20handball%20OR%20skiing%29%20%28title%20OR%20champions%20OR%20final%20OR%20gold%29%20when%3A2d&hl=en-US&gl=US&ceid=US%3Aen"
     allowed_sources: *sweden_sources
 
   - name: Google News — Sweden government
@@ -104,6 +126,9 @@ feeds:
       - IDN Times
       - The Bali Sun
       - Tatler Asia
+      - detikSport
+      - Bola.com
+      - BolaSport
 
   - name: Google News — Jakarta
     country: Indonesia
@@ -128,6 +153,11 @@ feeds:
   - name: Google News — Indonesia culture local
     country: Indonesia
     url: "https://news.google.com/rss/search?q=%28musik%20OR%20film%20OR%20seni%20OR%20budaya%20OR%20kuliner%20OR%20mode%20OR%20gaya%20hidup%20OR%20wisata%29%20Indonesia%20when%3A3d&hl=id&gl=ID&ceid=ID%3Aid"
+    allowed_sources: *indonesia_sources
+
+  - name: Google News — Indonesia sports local
+    country: Indonesia
+    url: "https://news.google.com/rss/search?q=%28Timnas%20OR%20%22Liga%201%22%20OR%20%22bulu%20tangkis%22%20OR%20juara%29%20Indonesia%20when%3A2d&hl=id&gl=ID&ceid=ID%3Aid"
     allowed_sources: *indonesia_sources
 
   - name: Google News — Indonesian outlets
