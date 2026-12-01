@@ -299,7 +299,9 @@ def create_edition(
             edition_date=day.isoformat(),
             date_label=standard_date_label(day),
         )
-        validated = validate_edition(edition, candidates)
+        validated = validate_edition(
+            edition, candidates, strict_sport=attempts < GENERATION_ATTEMPTS
+        )
         assert isinstance(validated, Edition)
         if (
             picks is not None
@@ -322,7 +324,11 @@ def create_indonesia_edition(
             f"{len(indonesia_candidates)}"
         )
 
+    attempts = 0
+
     def build() -> IndonesiaEdition:
+        nonlocal attempts
+        attempts += 1
         payload = _generate_structured_output(
             api_key=api_key,
             model=model,
@@ -339,7 +345,9 @@ def create_indonesia_edition(
             edition_date=day.isoformat(),
             date_label=indonesia_date_label(day),
         )
-        validated = validate_edition(edition, indonesia_candidates)
+        validated = validate_edition(
+            edition, indonesia_candidates, strict_sport=attempts < GENERATION_ATTEMPTS
+        )
         assert isinstance(validated, IndonesiaEdition)
         return validated
 

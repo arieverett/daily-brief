@@ -147,7 +147,10 @@ WRITING RULES
   paragraphs. Separate paragraphs with one blank line.
 - Be specific enough that the reader never has to click to learn who or what the story is about. Name the
   sport (and men's or women's when it's college or not obvious) in any game, ranking, or tournament story, e.g.
-  "No. 8 Arizona men's basketball", never just "No. 8 Arizona". When a story is about businesses, stores,
+  "No. 8 Arizona men's basketball", never just "No. 8 Arizona". This covers every sports item, Speed reads
+  included: the SPORTS label does not count, so the sport itself (basketball, football, baseball, hockey,
+  soccer...) must appear in the item's own text, for pro teams too ("Nuggets basketball", not just "the
+  Nuggets"). When a story is about businesses, stores,
   restaurants, schools, people, or places, name them (with hours, prices, or dates when the metadata has them),
   e.g. "Safeway and Albertsons open 6 a.m. to 6 p.m.", not "several chains will be open". If the metadata
   never names who or what the story is about, give the slot to a candidate that does.
@@ -210,7 +213,8 @@ ATURAN PENULISAN
 - Ringkasan berita utama berisi 110-170 kata dalam 2-4 paragraf pendek. Ringkasan berita tambahan berisi 70-120
   kata dalam 2-3 paragraf pendek. Pisahkan paragraf dengan satu baris kosong.
 - Tulis cukup spesifik agar pembaca tidak perlu membuka tautan untuk tahu siapa atau apa beritanya. Sebut
-  cabang olahraganya (dan putra/putri bila perlu) di berita pertandingan, peringkat, atau turnamen. Bila berita
+  cabang olahraganya (dan putra/putri bila perlu) di setiap berita olahraga, termasuk Speed read; label OLAHRAGA
+  tidak cukup, jadi tulis cabangnya (sepak bola, bulu tangkis, basket...) di teks berita itu sendiri. Bila berita
   menyangkut usaha, toko, restoran, sekolah, orang, atau tempat, sebut namanya (beserta jam, harga, atau tanggal
   bila ada di metadata), bukan "beberapa toko". Jika metadata tidak pernah menyebut siapa atau apa yang
   diberitakan, pakai kandidat lain.
@@ -508,6 +512,41 @@ def _candidate_quick_hit(candidate: Candidate, localized: bool) -> Story:
     )
 
 
+SPORTS_LABELS = {"SPORTS", "SOCCER", "OLAHRAGA", "SEPAK BOLA"}
+# A sport named in plain words. A league acronym or team nickname alone does not count.
+SPORT_NAME_RE = re.compile(
+    r"\b(?:basketball|football|baseball|softball|soccer|hockey|golf|tennis|volleyball|lacrosse|"
+    r"wrestling|swimming|diving|gymnastics|track and field|cross country|rugby|cricket|boxing|"
+    r"mma|nascar|formula 1|formula one|f1|motogp|racing|pickleball|skiing|snowboarding|rodeo|"
+    r"bandy|handball|floorball|padel|badminton|cycling|marathon|curling|"
+    r"sepak bola|bola basket|basket|bulu tangkis|bola voli|voli|tenis|balap|renang|atletik|"
+    r"tinju|futsal)\b",
+    re.IGNORECASE,
+)
+# Game-day vocabulary that marks a story as sports even when its label is a pun or a category.
+SPORTS_SIGNAL_RE = re.compile(
+    r"\b(?:nba|wnba|nfl|mlb|nhl|mls|ncaa|ufc|box score|rebounds?|touchdowns?|quarterback|pitcher|"
+    r"innings?|home runs?|goalie|power play|free throws?|three-pointers?|playoffs?|bowl game|"
+    r"tip-?off|halftime|shutout|field goal|hat trick|slam dunk)\b",
+    re.IGNORECASE,
+)
+
+
+def _story_text(story: Story) -> str:
+    return " ".join([story.headline, story.summary, *story.highlights])
+
+
+def unnamed_sport(story: Story) -> bool:
+    """True for a sports story whose own text never says which sport it is.
+
+    The category label ("SPORTS") doesn't count: readers shouldn't have to click through to
+    learn whether a score is basketball or football.
+    """
+    text = _story_text(story)
+    is_sports = story.label.strip().upper() in SPORTS_LABELS or bool(SPORTS_SIGNAL_RE.search(text))
+    return is_sports and not SPORT_NAME_RE.search(text)
+
+
 EM_DASH_RE = re.compile(r"\s*[\u2014\u2015]\s*")
 
 
@@ -521,11 +560,17 @@ def validate_edition(
     candidates: list[Candidate],
     *,
     themed: bool = False,
+    strict_sport: bool = False,
 ) -> Edition | IndonesiaEdition | RegionalEdition:
     """Repair links, remove duplicate topics, and enforce editorial quality gates.
 
     ``themed`` (the Sunday edition): every story shares one theme, so only a story built on
     the same article or topic_key counts as a duplicate, and no Speed reads are added.
+
+    Sports stories must name their sport (``unnamed_sport``). With ``strict_sport`` a violation
+    raises ValueError so the editor regenerates; without it the offending stories are dropped
+    (the lead is replaced by the next story) so a send never fails over it. Themed editions skip
+    the check.
     """
     by_url, by_title = build_link_index(candidates)
     dropped = 0
@@ -607,6 +652,8 @@ def validate_edition(
             if any(_candidate_same_topic(candidate, story) for story in used):
                 continue
             quick = _candidate_quick_hit(candidate, localized)
+            if unnamed_sport(quick):
+                continue
             quick_hits.append(quick)
             used.append(quick)
         return quick_hits
@@ -629,6 +676,18 @@ def validate_edition(
                 lead, quick_hits = quick_hits[0], quick_hits[1:]
             else:
                 raise ValueError("A country section lost every story during link repair")
+
+        if not themed:
+            unnamed = [item for item in (lead, *stories, *quick_hits) if unnamed_sport(item)]
+            if unnamed and strict_sport:
+                names = "; ".join(item.headline for item in unnamed)
+                raise ValueError(f"Sports item(s) never name the sport: {names}")
+            if unnamed:
+                print(f"  Dropped {len(unnamed)} sports item(s) that never name the sport", flush=True)
+                stories = [item for item in stories if not unnamed_sport(item)]
+                quick_hits = [item for item in quick_hits if not unnamed_sport(item)]
+                if unnamed_sport(lead) and stories:
+                    lead, stories = stories[0], stories[1:]
 
         stories = dedupe(stories, [lead])
         quick_hits = dedupe(quick_hits, [lead, *stories])
