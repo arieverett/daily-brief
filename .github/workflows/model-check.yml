@@ -1,0 +1,66 @@
+name: Model check
+
+# Early warning for OpenAI model retirements (gpt-5-mini's shutdown on Dec 11, 2026
+# stopped every edition for five days). Weekly, it reads OpenAI's deprecations page and
+# the models this account can use. If the briefs' model is scheduled for shutdown or
+# already gone, it opens a GitHub issue and emails Ari once; it stays quiet while that
+# issue is open. Sends never depend on this: each run already switches to a current
+# model by itself if the configured one disappears (src/briefing/openai_models.py).
+
+on:
+  schedule:
+    - cron: "23 15 * * 1" # Mondays; GitHub's cron runs late here, which is fine for this
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "src/briefing/config.py"
+      - "src/briefing/modelcheck.py"
+      - "src/briefing/openai_models.py"
+      - ".github/workflows/model-check.yml"
+
+jobs:
+  check:
+    permissions:
+      contents: read
+      issues: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+      - run: uv sync --locked --python 3.12
+
+      - name: Check the briefs' OpenAI model
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_MODEL: ${{ vars.OPENAI_MODEL }}
+        run: uv run --no-sync python -m briefing.modelcheck
+
+      - name: Open an issue and email Ari (once)
+        if: hashFiles('out/modelcheck/title.txt') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          BRIEF_FROM_EMAIL: ${{ secrets.BRIEF_FROM_EMAIL }}
+          ALERT_TO_EMAIL: ${{ secrets.BRIEF_TO_EMAIL }}
+        shell: bash
+        run: |
+          title="$(cat out/modelcheck/title.txt)"
+          open="$(gh issue list --state open --search "in:title \"$title\"" --json title \
+                   --jq "map(select(.title == \"$title\")) | length" 2>/dev/null || echo error)"
+          if [ "$open" != "0" ] && [ "$open" != "error" ]; then
+            echo "An open issue already tracks this; not emailing again."
+            exit 0
+          fi
+          if [ "$open" = "0" ]; then
+            gh issue create --title "$title" --body-file out/modelcheck/body.md \
+              || echo "::warning::Couldn't open an issue (are Issues enabled?); emailing anyway."
+          fi
+          uv run --no-sync python -m briefing.modelcheck email

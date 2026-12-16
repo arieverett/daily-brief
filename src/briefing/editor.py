@@ -10,6 +10,7 @@ from typing import Any, TypeVar
 
 from openai import OpenAI
 
+from . import openai_models
 from .alignment import Picks, alignment_prompt, alignment_report
 from .editorial import (
     EDITION_SCHEMA,
@@ -240,7 +241,6 @@ def _generate_structured_output(
         http_client=http_client,
     )
     request: dict[str, Any] = {
-        "model": model,
         "instructions": instructions,
         "input": prompt,
         "text": {
@@ -252,10 +252,9 @@ def _generate_structured_output(
             }
         },
     }
-    if model.startswith(("gpt-5", "gpt-6", "o")):
-        request["reasoning"] = {"effort": "low"}
-
-    response = client.responses.create(**request)
+    # Adds low reasoning effort where supported, and switches to a current model if
+    # OpenAI has retired this one (see openai_models).
+    response = openai_models.create_response(client, model, request)
     return json.loads(response.output_text)
 
 

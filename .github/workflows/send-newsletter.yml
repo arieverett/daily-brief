@@ -142,6 +142,8 @@ jobs:
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           OPENAI_MODEL: ${{ vars.OPENAI_MODEL || 'gpt-6.1-terra' }}
+          # Tried after the newest same-tier model if OpenAI retires OPENAI_MODEL (openai_models.py).
+          OPENAI_FALLBACK_MODELS: ${{ vars.OPENAI_FALLBACK_MODELS }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           PRIMARY_TO_EMAIL: ${{ secrets.BRIEF_TO_EMAIL }}
           INDONESIA_TO_EMAIL: ${{ secrets.INDONESIA_BRIEF_TO_EMAIL }}

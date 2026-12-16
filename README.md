@@ -122,6 +122,19 @@ The model can be changed with the `OPENAI_MODEL` repository variable. Production
 `gpt-6.1-terra` when the variable is not set. (`gpt-5-mini` was shut down by OpenAI on
 Dec 11, 2026; check https://platform.openai.com/docs/deprecations before picking another.)
 
+### When OpenAI retires a model
+
+- **During a run:** if OpenAI answers `model_not_found`, the run switches to the newest model
+  in the same tier that the account can use (e.g. `gpt-6.1-terra` -> the newest `gpt-X.Y-terra`),
+  then to `OPENAI_FALLBACK_MODELS` (repository variable, comma-separated; default
+  `gpt-6.1-terra,gpt-6-luna`). The edition still sends and the run page shows a yellow
+  "OpenAI model replaced" warning. A model that rejects the `reasoning` setting is retried
+  without it. Code: `src/briefing/openai_models.py`.
+- **Ahead of time:** the **Model check** workflow runs every Monday. It reads OpenAI's
+  deprecations page and the account's model list; if the briefs' model is scheduled for
+  shutdown or already gone, it opens a GitHub issue and emails `BRIEF_TO_EMAIL` once (quiet
+  while the issue stays open). Switch models by setting `OPENAI_MODEL`, then close the issue.
+
 ## Run locally
 
 Install [uv](https://docs.astral.sh/uv/), then:
