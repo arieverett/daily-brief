@@ -252,7 +252,7 @@ def _generate_structured_output(
             }
         },
     }
-    if model.startswith(("gpt-5", "o")):
+    if model.startswith(("gpt-5", "gpt-6", "o")):
         request["reasoning"] = {"effort": "low"}
 
     response = client.responses.create(**request)

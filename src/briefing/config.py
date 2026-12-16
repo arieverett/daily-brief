@@ -6,7 +6,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
-DEFAULT_MODEL = "gpt-5-mini"
+DEFAULT_MODEL = "gpt-6.1-terra"
 DEFAULT_TIMEZONE = "America/New_York"
 DEFAULT_LOOKBACK_HOURS = 36
 DEFAULT_MAX_CANDIDATES = 60

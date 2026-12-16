@@ -133,7 +133,7 @@ def _edition(monkeypatch) -> RegionalEdition:
         return _payload()
 
     monkeypatch.setattr(editor, "_generate_structured_output", fake)
-    edition = regional.create_regional_edition(_candidates(), profile(), "k", "gpt-5-mini", DAY)
+    edition = regional.create_regional_edition(_candidates(), profile(), "k", "gpt-6.1-terra", DAY)
     assert "Stray" not in seen["prompt"]  # other editions' candidates never reach the editor
     assert seen["schema_name"] == "regional_brief"
     return edition

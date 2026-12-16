@@ -44,7 +44,7 @@ def test_edition_date_comes_from_the_gate_not_the_model(monkeypatch):
     payload["date_label"] = "Someday"
     monkeypatch.setattr(editor, "_generate_structured_output", lambda **kwargs: payload)
 
-    edition = editor.create_edition(_candidates_for(payload), "key", "gpt-5-mini",
+    edition = editor.create_edition(_candidates_for(payload), "key", "gpt-6.1-terra",
                                     date(2026, 9, 29))
     assert edition.edition_date == "2026-09-29"
     assert edition.date_label == "Tuesday, September 29"
@@ -66,7 +66,7 @@ def test_unusable_editor_output_is_regenerated_once(monkeypatch):
         return payload
 
     monkeypatch.setattr(editor, "_generate_structured_output", flaky)
-    edition = editor.create_edition(_candidates_for(payload), "key", "gpt-5-mini",
+    edition = editor.create_edition(_candidates_for(payload), "key", "gpt-6.1-terra",
                                     date(2026, 9, 29))
     assert len(calls) == 2
     assert edition.subject == payload["subject"]
@@ -81,7 +81,7 @@ def test_regeneration_gives_up_after_the_retry(monkeypatch):
 
     monkeypatch.setattr(editor, "_generate_structured_output", broken)
     with pytest.raises(ValueError):
-        editor.create_edition(_candidates_for(_sample_payload()), "key", "gpt-5-mini",
+        editor.create_edition(_candidates_for(_sample_payload()), "key", "gpt-6.1-terra",
                               date(2026, 9, 29))
     assert len(calls) == editor.GENERATION_ATTEMPTS
 
@@ -106,7 +106,7 @@ def test_openai_sdk_contract_request_and_response_shape():
                 "id": "resp_1",
                 "object": "response",
                 "created_at": 1790000000,
-                "model": "gpt-5-mini",
+                "model": "gpt-6.1-terra",
                 "status": "completed",
                 "output": [
                     {
@@ -130,7 +130,7 @@ def test_openai_sdk_contract_request_and_response_shape():
     }
     result = editor._generate_structured_output(
         api_key="sk-test",
-        model="gpt-5-mini",
+        model="gpt-6.1-terra",
         instructions="Be brief.",
         prompt="Say ok.",
         schema=schema,
@@ -143,7 +143,7 @@ def test_openai_sdk_contract_request_and_response_shape():
     assert seen["path"].endswith("/responses")
     assert seen["auth"] == "Bearer sk-test"
     body = seen["body"]
-    assert body["model"] == "gpt-5-mini"
+    assert body["model"] == "gpt-6.1-terra"
     assert body["instructions"] == "Be brief."
     assert body["input"] == "Say ok."
     assert body["text"]["format"] == {

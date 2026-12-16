@@ -119,7 +119,8 @@ The delivery workflows need these repository secrets:
 | `BRIEF_FROM_EMAIL` | Verified sender, e.g. `Daily Brief <news@dailybrief.example.com>` |
 
 The model can be changed with the `OPENAI_MODEL` repository variable. Production falls back to
-`gpt-5-mini` when the variable is not set.
+`gpt-6.1-terra` when the variable is not set. (`gpt-5-mini` was shut down by OpenAI on
+Dec 11, 2026; check https://platform.openai.com/docs/deprecations before picking another.)
 
 ## Run locally
 

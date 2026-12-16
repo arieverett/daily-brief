@@ -251,7 +251,7 @@ def test_total_forecast_outage_still_sends_but_flags_an_error(monkeypatch, capsy
     args = SimpleNamespace(sources=ROOT / "config" / "sources.yml")
     settings = SimpleNamespace(
         send_at="", delivery_nonce="", timezone="America/New_York",
-        openai_api_key="x", openai_model="gpt-5-mini",
+        openai_api_key="x", openai_model="gpt-6.1-terra",
     )
     assert _add_weather(edition, args, settings, date(2026, 10, 16)) is edition
     assert "::error title=Weather missing failed::" in capsys.readouterr().out
@@ -471,7 +471,7 @@ def test_weather_step_reports_what_it_produced(monkeypatch, capsys):
     args = SimpleNamespace(sources=ROOT / "config" / "sources.yml")
     settings = SimpleNamespace(
         send_at="", delivery_nonce="", timezone="America/New_York",
-        openai_api_key="x", openai_model="gpt-5-mini",
+        openai_api_key="x", openai_model="gpt-6.1-terra",
     )
     edition = _add_weather(replace(load_sample(), weather=None), args, settings, DAY)
     assert edition.weather is not None and edition.weather.summary == "**Today:** 59°F."
