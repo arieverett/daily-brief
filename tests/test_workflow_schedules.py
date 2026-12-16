@@ -21,9 +21,18 @@ def test_only_the_expected_delivery_workflows_exist():
         "briefs.yml",
         "briefs-backstop.yml",
         "feed-check.yml",
+        "model-check.yml",
         "send-newsletter.yml",
         "test.yml",
     }
+
+
+def test_model_check_only_warns_and_can_never_send_a_brief():
+    workflow = load("model-check.yml")
+    assert "schedule" in triggers(workflow)
+    text = (WORKFLOWS / "model-check.yml").read_text(encoding="utf-8")
+    assert "send-newsletter" not in text and "INDONESIA" not in text
+    assert workflow["jobs"]["check"]["permissions"] == {"contents": "read", "issues": "write"}
 
 
 def test_primary_workflow_is_dispatched_externally_and_never_scheduled():
