@@ -1,8 +1,11 @@
 {
-  "note": "Baseline: the current pipeline with timing added, all three editions.",
+  "note": "Side by side on the same news: links (baseline) vs story ids (new).",
   "cases": [
-    {"name": "baseline", "edition": "indonesia"},
-    {"name": "baseline", "edition": "standard"},
-    {"name": "baseline", "edition": "us"}
+    {"name": "baseline", "edition": "indonesia", "ref": "5629ac8cdca092b00d722e030c1976430fcbb462"},
+    {"name": "baseline", "edition": "standard", "ref": "5629ac8cdca092b00d722e030c1976430fcbb462"},
+    {"name": "baseline", "edition": "us", "ref": "5629ac8cdca092b00d722e030c1976430fcbb462"},
+    {"name": "ids", "edition": "indonesia", "ref": "fbf20a830e53f03484406bec25d01cd4b4967a11"},
+    {"name": "ids", "edition": "standard", "ref": "fbf20a830e53f03484406bec25d01cd4b4967a11"},
+    {"name": "ids", "edition": "us", "ref": "fbf20a830e53f03484406bec25d01cd4b4967a11"}
   ]
 }
