@@ -20,11 +20,23 @@ def test_only_the_expected_delivery_workflows_exist():
     assert {path.name for path in WORKFLOWS.glob("*.yml")} == {
         "briefs.yml",
         "briefs-backstop.yml",
+        "dry-run.yml",
         "feed-check.yml",
         "model-check.yml",
         "send-newsletter.yml",
         "test.yml",
     }
+
+
+def test_dry_run_can_never_send_or_record_a_delivery():
+    text = (WORKFLOWS / "dry-run.yml").read_text(encoding="utf-8")
+    assert "RESEND" not in text and "INDONESIA_BRIEF_TO_EMAIL" not in text
+    assert "--send" not in text.replace("No --send flag", "")
+    assert "delivered-" not in text and "picks-indonesia" not in text
+    assert "actions/cache@" not in text and "cache/save" not in text  # read-only caches
+    workflow = load("dry-run.yml")
+    assert triggers(workflow)["push"]["paths"] == [".github/run-dry-run"]
+    assert workflow["permissions"] == {"contents": "read", "actions": "read"}
 
 
 def test_model_check_only_warns_and_can_never_send_a_brief():

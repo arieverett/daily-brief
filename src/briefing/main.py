@@ -14,6 +14,7 @@ from datetime import date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from . import timing
 from .alignment import alignment_report, load_picks, merge_candidates, write_picks
 from .collect import (
     add_article_excerpts,
@@ -100,9 +101,11 @@ def stage(label: str) -> Iterator[None]:
     try:
         yield
     except Exception as exc:
+        timing.record_stage(label, time.monotonic() - started, ok=False)
         print(f"✗ {label} failed after {time.monotonic() - started:.1f}s", flush=True)
         _annotate_error(label, exc)
         raise
+    timing.record_stage(label, time.monotonic() - started)
     print(f"✓ {label} ({time.monotonic() - started:.1f}s)", flush=True)
 
 
@@ -437,9 +440,11 @@ def _add_weather(
     try:
         data = build_weather(config, reader_time)
     except Exception as exc:  # noqa: BLE001 - the weather must never block the send
+        timing.record_stage("Fetching the weather", time.monotonic() - started, ok=False)
         print(f"  ERROR: no weather section today: {type(exc).__name__}: {exc}", flush=True)
         _annotate_error("Weather missing", exc)
         return edition
+    timing.record_stage("Fetching the weather", time.monotonic() - started)
     print(f"✓ Fetching the weather ({time.monotonic() - started:.1f}s)", flush=True)
     if data is None:
         print("  ERROR: no forecast for any featured city; no weather section", flush=True)
@@ -486,7 +491,9 @@ def _add_history(
         if config is None:
             return edition
         print("→ Fetching Today in history...", flush=True)
+        started = time.monotonic()
         items = build_history(config, day)
+        timing.record_stage("Fetching Today in history", time.monotonic() - started)
     except Exception as exc:  # noqa: BLE001 - a bonus section must never block the send
         _annotate_warning("Today in history", exc)
         return edition
@@ -509,7 +516,9 @@ def _add_sports(
         if config is None:
             return edition
         print("→ Fetching scores and standings...", flush=True)
+        started = time.monotonic()
         scoreboard = build_scoreboard(config, day)
+        timing.record_stage("Fetching scores and standings", time.monotonic() - started)
     except Exception as exc:  # noqa: BLE001 - a bonus section must never block the send
         _annotate_warning("Scoreboard", exc)
         return edition
@@ -546,6 +555,16 @@ def _add_sports(
 
 def main() -> None:
     args = parse_args()
+    timing.reset()
+    try:
+        _run(args)
+    finally:
+        # Posted on failed runs too: where the time went matters most on a bad morning.
+        if not args.sample:
+            _annotate_notice("Timing", timing.report())
+
+
+def _run(args: argparse.Namespace) -> None:
     settings: Settings | None = None
 
     if args.sample:

@@ -19,6 +19,13 @@ def response_json(model: str, text: str = '{"ok": true}') -> dict:
             "type": "message", "id": "msg_1", "status": "completed", "role": "assistant",
             "content": [{"type": "output_text", "text": text, "annotations": []}],
         }],
+        "usage": {
+            "input_tokens": 1200,
+            "input_tokens_details": {"cached_tokens": 0},
+            "output_tokens": 300,
+            "output_tokens_details": {"reasoning_tokens": 120},
+            "total_tokens": 1500,
+        },
     }
 
 

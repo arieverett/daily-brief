@@ -16,10 +16,13 @@ from __future__ import annotations
 
 import os
 import re
+import time
 from collections.abc import Iterable
 from typing import Any
 
 from openai import APIConnectionError, APITimeoutError, BadRequestError, NotFoundError
+
+from . import timing
 
 # Last resorts, tried after the newest same-tier model. Luna is the cheapest current
 # model: weaker writing, but a slightly plainer brief beats no brief.
@@ -108,6 +111,22 @@ class StreamFailedError(RuntimeError):
     """OpenAI reported a failed or incomplete response partway through the stream."""
 
 
+def _label(body: dict[str, Any]) -> str:
+    try:
+        return str(body["text"]["format"]["name"])
+    except (KeyError, TypeError):
+        return "request"
+
+
+def _usage(response: Any, name: str, detail: str = "") -> int:
+    """A token count from the response's usage block; 0 when OpenAI didn't send one."""
+    usage = getattr(response, "usage", None)
+    value = getattr(usage, name, None)
+    if detail:
+        value = getattr(value, detail, None)
+    return int(value) if isinstance(value, (int, float)) else 0
+
+
 def _stream_once(client: Any, body: dict[str, Any]) -> Any:
     """Stream one response and return the finished Response object.
 
@@ -115,22 +134,56 @@ def _stream_once(client: Any, body: dict[str, Any]) -> Any:
     edition is written, so a slow generation (gpt-6.1-terra took over 5 minutes for the
     standard edition on Dec 17, 2026) trips the client's read timeout and the send fails.
     With streaming, events keep arriving, and the timeout only fires on a real stall.
+
+    Every request, finished or failed, is recorded for the run's Timing notice.
     """
+    started = time.monotonic()
+    first_text: float | None = None
     final = None
-    for event in client.responses.create(**body, stream=True):
-        kind = getattr(event, "type", "")
-        if kind == "response.completed":
-            final = event.response
-        elif kind in ("response.failed", "response.incomplete"):
-            response = getattr(event, "response", None)
-            detail = getattr(response, "error", None) or getattr(
-                response, "incomplete_details", None
+    try:
+        for event in client.responses.create(**body, stream=True):
+            kind = getattr(event, "type", "")
+            if kind == "response.output_text.delta":
+                if first_text is None:
+                    first_text = time.monotonic() - started
+            elif kind == "response.completed":
+                final = event.response
+            elif kind in ("response.failed", "response.incomplete"):
+                response = getattr(event, "response", None)
+                detail = getattr(response, "error", None) or getattr(
+                    response, "incomplete_details", None
+                )
+                raise StreamFailedError(f"OpenAI {kind.split('.')[-1]}: {detail}")
+            elif kind == "error":
+                raise StreamFailedError(
+                    f"OpenAI stream error: {getattr(event, 'message', event)}"
+                )
+        if final is None:
+            raise StreamFailedError("OpenAI stream ended without a completed response")
+    except Exception as exc:
+        timing.record_call(
+            timing.ModelCall(
+                label=_label(body),
+                model=str(body.get("model", "")),
+                seconds=time.monotonic() - started,
+                first_text=first_text,
+                error=type(exc).__name__,
             )
-            raise StreamFailedError(f"OpenAI {kind.split('.')[-1]}: {detail}")
-        elif kind == "error":
-            raise StreamFailedError(f"OpenAI stream error: {getattr(event, 'message', event)}")
-    if final is None:
-        raise StreamFailedError("OpenAI stream ended without a completed response")
+        )
+        raise
+    timing.record_call(
+        timing.ModelCall(
+            label=_label(body),
+            model=str(getattr(final, "model", "") or body.get("model", "")),
+            seconds=time.monotonic() - started,
+            first_text=first_text,
+            input_tokens=_usage(final, "input_tokens"),
+            cached_tokens=_usage(final, "input_tokens_details", "cached_tokens"),
+            output_tokens=_usage(final, "output_tokens"),
+            reasoning_tokens=_usage(final, "output_tokens_details", "reasoning_tokens"),
+            service_tier=str(getattr(final, "service_tier", "") or ""),
+        )
+    )
     return final
 
 

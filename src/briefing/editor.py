@@ -10,7 +10,7 @@ from typing import Any, TypeVar
 
 from openai import OpenAI
 
-from . import openai_models
+from . import openai_models, timing
 from .alignment import Picks, alignment_prompt, alignment_report
 from .editorial import (
     EDITION_SCHEMA,
@@ -221,6 +221,7 @@ def _with_regeneration(build: Callable[[], T]) -> T:
             if attempt == GENERATION_ATTEMPTS:
                 raise
             print(f"  Editor output unusable ({exc!r}); regenerating", flush=True)
+            timing.note(f"Whole edition regenerated: {exc}")
     raise AssertionError("unreachable")
 
 

@@ -1,0 +1,8 @@
+{
+  "note": "Baseline: the current pipeline with timing added, all three editions.",
+  "cases": [
+    {"name": "baseline", "edition": "indonesia"},
+    {"name": "baseline", "edition": "standard"},
+    {"name": "baseline", "edition": "us"}
+  ]
+}

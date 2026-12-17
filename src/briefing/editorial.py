@@ -11,6 +11,7 @@ from dataclasses import replace
 from difflib import SequenceMatcher
 from urllib.parse import parse_qsl, urlparse
 
+from . import timing
 from .collect import normalized_title
 from .models import (
     Candidate,
@@ -567,6 +568,25 @@ def strip_em_dashes(text: str) -> str:
     return EM_DASH_RE.sub(", ", text)
 
 
+def describe_lost_link(story: Story, candidates: list[Candidate]) -> str:
+    """Why a story matched no candidate: an invented link, or a slip while copying a real one."""
+    url = story.url.strip()
+    best: Candidate | None = None
+    best_ratio = 0.0
+    for candidate in candidates:
+        ratio = SequenceMatcher(None, url, candidate.url, autojunk=False).ratio()
+        if ratio > best_ratio:
+            best, best_ratio = candidate, ratio
+    text = f'Dropped "{story.headline}": its link matches no candidate'
+    if best is not None and best_ratio >= 0.6:
+        text += (
+            f" (the closest real link is {best_ratio:.0%} identical and belongs to "
+            f'"{best.title[:70]}"; the editor wrote {len(url)} characters, the real link has '
+            f"{len(best.url)})"
+        )
+    return text
+
+
 def validate_edition(
     edition: Edition | IndonesiaEdition | RegionalEdition,
     candidates: list[Candidate],
@@ -592,6 +612,7 @@ def validate_edition(
         primary = match_candidate(story, by_url, by_title)
         if primary is None:
             dropped += 1
+            timing.note(describe_lost_link(story, candidates))
             return None
 
         links: list[SourceLink] = []
@@ -696,6 +717,10 @@ def validate_edition(
                 raise ValueError(f"Sports item(s) never name the sport: {names}")
             if unnamed:
                 print(f"  Dropped {len(unnamed)} sports item(s) that never name the sport", flush=True)
+                timing.note(
+                    "Dropped sports item(s) that never name the sport: "
+                    + "; ".join(item.headline for item in unnamed)
+                )
                 stories = [item for item in stories if not unnamed_sport(item)]
                 quick_hits = [item for item in quick_hits if not unnamed_sport(item)]
                 if unnamed_sport(lead) and stories:

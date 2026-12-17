@@ -1,0 +1,228 @@
+name: Dry run
+
+# Writes editions WITHOUT sending them, to measure speed and read the output before a
+# change goes live. It has no Resend key, so it cannot email anyone (not Ari, not Mom),
+# and it never records a delivery or shares picks with the real morning run.
+#
+# How to use: commit a change to .github/run-dry-run on any branch. That file lists the
+# cases to run (which edition, optionally which commit of the code and which settings);
+# see the comments in the "plan" job below. Each case posts the same notices as a real
+# run (Timing, House style, Voice, Weather...), plus the edition's text, on the run page:
+# Actions -> Dry run -> the run -> a job -> Annotations. The HTML is under Artifacts.
+
+on:
+  push:
+    paths:
+      - ".github/run-dry-run"
+  workflow_dispatch:
+
+concurrency:
+  group: dry-run-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      cases: ${{ steps.plan.outputs.cases }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: .github
+
+      # .github/run-dry-run is JSON: {"note": "...", "cases": [ ... ]}. Each case:
+      #   name     label for the job, e.g. "baseline" or "new" (lowercase, digits, dashes)
+      #   edition  standard, indonesia, or us
+      #   ref      optional commit SHA of the code to run (default: the commit that was pushed)
+      #   format   optional auto (default), daily, or sunday
+      #   env      optional settings to try, e.g. {"OPENAI_MODEL": "gpt-6-luna"}; only
+      #            OPENAI_MODEL, OPENAI_FALLBACK_MODELS and BRIEF_* names are accepted
+      - name: Read the cases
+        id: plan
+        run: |
+          python3 - <<'PY'
+          import json, os, re
+
+          with open(".github/run-dry-run", encoding="utf-8") as handle:
+              plan = json.load(handle)
+          cases = plan.get("cases") or []
+          if not 1 <= len(cases) <= 12:
+              raise SystemExit("run-dry-run needs between 1 and 12 cases")
+          clean = []
+          for case in cases:
+              name, edition = str(case.get("name", "")), str(case.get("edition", ""))
+              ref, fmt = str(case.get("ref", "")), str(case.get("format", "auto"))
+              env = case.get("env") or {}
+              if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,30}", name):
+                  raise SystemExit(f"bad case name: {name!r}")
+              if edition not in ("standard", "indonesia", "us"):
+                  raise SystemExit(f"bad edition: {edition!r}")
+              if ref and not re.fullmatch(r"[0-9a-f]{7,40}", ref):
+                  raise SystemExit(f"ref must be a commit SHA: {ref!r}")
+              if fmt not in ("auto", "daily", "sunday"):
+                  raise SystemExit(f"bad format: {fmt!r}")
+              for key, value in env.items():
+                  allowed = key in ("OPENAI_MODEL", "OPENAI_FALLBACK_MODELS") or re.fullmatch(
+                      r"BRIEF_[A-Z0-9_]+", key
+                  )
+                  if not allowed or key in ("BRIEF_TO_EMAIL", "BRIEF_FROM_EMAIL"):
+                      raise SystemExit(f"setting not allowed in a dry run: {key!r}")
+                  if not re.fullmatch(r"[\w.,:/ -]{0,200}", str(value)):
+                      raise SystemExit(f"bad value for {key}: {value!r}")
+              clean.append(
+                  {"name": name, "edition": edition, "ref": ref, "format": fmt,
+                   "env": {key: str(value) for key, value in env.items()}}
+              )
+          print(plan.get("note", ""))
+          for case in clean:
+              print(case)
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as handle:
+              handle.write("cases=" + json.dumps(clean) + "\n")
+          PY
+
+  run:
+    needs: plan
+    name: ${{ matrix.case.name }} / ${{ matrix.case.edition }}
+    strategy:
+      fail-fast: false
+      matrix:
+        case: ${{ fromJSON(needs.plan.outputs.cases) }}
+    # Same runner image as the real delivery job.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      PYTHONPATH: src
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ matrix.case.ref || github.sha }}
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+
+      - name: Install application
+        run: uv sync --locked --python 3.12
+
+      - name: Edition date
+        id: day
+        run: |
+          date="$(TZ=America/New_York date +%F)"
+          echo "date=${date}" >> "$GITHUB_OUTPUT"
+          echo "year=${date%%-*}" >> "$GITHUB_OUTPUT"
+
+      # Read-only copies of the real run's caches, so the weather section behaves (and
+      # takes as long) as it does in the morning. Nothing is saved back.
+      - name: Restore weather history
+        continue-on-error: true
+        uses: actions/cache/restore@v6
+        with:
+          path: .cache/weather
+          key: weather-history-v1-${{ matrix.case.edition }}-${{ steps.day.outputs.year }}-${{ hashFiles('config/*.yml') }}
+          restore-keys: weather-history-v1-${{ matrix.case.edition }}-${{ steps.day.outputs.year }}-
+
+      - name: Restore last forecast
+        continue-on-error: true
+        uses: actions/cache/restore@v6
+        with:
+          path: .cache/forecast
+          key: weather-forecast-v1-${{ matrix.case.edition }}-dry-run
+          restore-keys: weather-forecast-v1-${{ matrix.case.edition }}-
+
+      # The standard edition follows the stories of today's real Nusantara Daily when
+      # that already went out (read-only; a dry run never publishes picks of its own).
+      - name: Find today's Nusantara Daily picks
+        id: picks
+        if: matrix.case.edition == 'standard'
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 -m briefing.delivery picks --date "${{ steps.day.outputs.date }}"
+
+      - name: Download today's Nusantara Daily picks
+        if: steps.picks.outputs.run_id != ''
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ steps.picks.outputs.name }}
+          path: out/picks
+          run-id: ${{ steps.picks.outputs.run_id }}
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+
+      # No --send flag and no Resend key: the edition is written to out/ and goes nowhere.
+      - name: Generate the edition (not sent)
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_MODEL: ${{ vars.OPENAI_MODEL || 'gpt-6.1-terra' }}
+          OPENAI_FALLBACK_MODELS: ${{ vars.OPENAI_FALLBACK_MODELS }}
+          BRIEF_TIMEZONE: America/New_York
+          BRIEF_MAX_CANDIDATES: ${{ matrix.case.edition == 'indonesia' && '60' || '40' }}
+          BRIEF_EDITION_DATE: ${{ steps.day.outputs.date }}
+          BRIEF_FORMAT: ${{ matrix.case.format }}
+          BRIEF_WEATHER_CACHE: .cache/weather
+          BRIEF_FORECAST_CACHE: .cache/forecast
+          BRIEF_INDONESIA_PICKS: ${{ matrix.case.edition == 'standard' && 'out/picks/indonesia.json' || '' }}
+          EDITION: ${{ matrix.case.edition }}
+          # This case's settings to try (names and values were checked by the plan job).
+          CASE_ENV: ${{ toJSON(matrix.case.env) }}
+        shell: bash
+        run: |
+          while IFS='=' read -r key value; do
+            echo "Trying ${key}=${value}"
+            export "${key}=${value}"
+          done < <(python3 -c 'import json, os; [print(f"{k}={v}") for k, v in (json.loads(os.environ.get("CASE_ENV") or "{}") or {}).items()]')
+          case "$EDITION" in
+            indonesia) sources="config/indonesia_sources.yml" ;;
+            us) sources="config/us_sources.yml" ;;
+            *) sources="config/sources.yml" ;;
+          esac
+          uv run --no-sync python -m briefing --edition "$EDITION" --sources "$sources"
+
+      # The plain-text edition as notices, so it can be read on the run page (links
+      # shortened to their site; the full version is in the artifact below).
+      - name: Show the edition text
+        if: ${{ !cancelled() }}
+        run: |
+          python3 - <<'PY'
+          import glob, re
+
+          def escape(text):
+              return text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+
+          for path in sorted(glob.glob("out/*.txt")):
+              text = open(path, encoding="utf-8").read()
+              text = re.sub(r"https?://(?:www\.)?([^/\s]+)\S*", r"[\1]", text)
+              chunks, current = [], ""
+              for line in text.splitlines():
+                  if current and len(current) + len(line) + 1 > 3200:
+                      chunks.append(current)
+                      current = ""
+                  current += line + "\n"
+              if current.strip():
+                  chunks.append(current)
+              for index, chunk in enumerate(chunks[:10], 1):
+                  print(f"::notice title=Edition text {index}/{len(chunks)}::{escape(chunk.rstrip())}")
+          PY
+
+      - name: Archive the edition
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: dry-run-${{ matrix.case.name }}-${{ matrix.case.edition }}
+          path: |
+            out/*.html
+            out/*.txt
+          retention-days: 7
+          if-no-files-found: ignore
+          overwrite: true
