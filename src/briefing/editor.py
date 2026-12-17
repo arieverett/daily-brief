@@ -10,7 +10,7 @@ from typing import Any, TypeVar
 
 from openai import OpenAI
 
-from . import openai_models, timing
+from . import openai_models, story_ids, timing
 from .alignment import Picks, alignment_prompt, alignment_report
 from .editorial import (
     EDITION_SCHEMA,
@@ -192,18 +192,18 @@ def indonesia_date_label(day: date) -> str:
 def _standard_prompt(
     candidates: list[Candidate], day: date, picks: Picks | None = None
 ) -> str:
-    payload = [candidate.prompt_dict() for candidate in candidates]
+    payload = story_ids.prompt_payload(candidates)
     return (
         f"Create the edition for {day.isoformat()}. "
         f"Use date_label '{standard_date_label(day)}'. "
         "Candidate stories follow as JSON.\n\n"
         + json.dumps(payload, ensure_ascii=False)
-        + alignment_prompt(picks)
+        + alignment_prompt(picks, story_ids.ids_by_url(candidates))
     )
 
 
 def _indonesia_prompt(candidates: list[Candidate], day: date) -> str:
-    payload = [candidate.prompt_dict() for candidate in candidates]
+    payload = story_ids.prompt_payload(candidates)
     return (
         f"Buat edisi untuk {day.isoformat()}. "
         f"Gunakan date_label '{indonesia_date_label(day)}'. "
@@ -295,6 +295,7 @@ def create_edition(
             schema_name="daily_brief",
             retries=OPENAI_MAX_RETRIES,
         )
+        payload = story_ids.resolve(payload, candidates)
         # The date is ours, not the model's: it keys duplicate protection.
         edition = replace(
             edition_from_dict(payload),
@@ -340,6 +341,7 @@ def create_indonesia_edition(
             schema_name="indonesia_daily_brief",
             retries=OPENAI_MAX_RETRIES,
         )
+        payload = story_ids.resolve(payload, indonesia_candidates)
         edition = indonesia_edition_from_dict(payload)
         edition = replace(
             edition,

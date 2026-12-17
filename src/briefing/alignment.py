@@ -140,16 +140,26 @@ def merge_candidates(candidates: list[Candidate], picks: Picks | None) -> list[C
     return merged
 
 
-def alignment_prompt(picks: Picks | None) -> str:
-    """Extra instructions for the standard editor; empty when there are no picks."""
+def alignment_prompt(picks: Picks | None, ids: dict[str, str] | None = None) -> str:
+    """Extra instructions for the standard editor; empty when there are no picks.
+
+    ``ids`` maps candidate links to the ids the editor sees (story_ids); her stories are
+    listed by those ids.
+    """
     if picks is None:
         return ""
+    ids = ids or {}
+
+    def candidate_ids(pick: Pick) -> list[str]:
+        found = (ids.get(url) or ids.get(canonical_url_key(url)) for url in pick.urls)
+        return list(dict.fromkeys(value for value in found if value))
+
     listing = [
         {
             "role": ROLE_NAMES[pick.role],
             "topic_key": pick.topic_key,
             "her_headline_in_bahasa": pick.headline,
-            "candidate_urls": pick.urls,
+            "candidate_ids": candidate_ids(pick),
         }
         for pick in picks.stories
     ]
@@ -161,8 +171,8 @@ def alignment_prompt(picks: Picks | None) -> str:
         "- Her lead's topic is your Indonesia lead.\n"
         "- Her secondary stories' topics are your secondary stories.\n"
         "- Her Speed reads are your Speed reads, as many as fit.\n"
-        "- Use the same candidate URLs she used as your primary sources (they are in the "
-        "candidate list). You may add other candidates about the same event.\n"
+        "- Use the same candidates she used (by id) as your primary sources. You may add other "
+        "candidates about the same event.\n"
         "- Skip one of her stories only when its candidates don't give enough facts for a "
         "story in English; fill that slot with your next-best Indonesia story.\n"
         "- Write everything fresh for this reader in English and our voice. Her headlines are "

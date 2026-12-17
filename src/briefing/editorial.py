@@ -23,16 +23,8 @@ from .models import (
     Story,
 )
 
-SOURCE_LINK_SCHEMA = {
-    "type": "object",
-    "additionalProperties": False,
-    "properties": {
-        "source": {"type": "string"},
-        "url": {"type": "string"},
-    },
-    "required": ["source", "url"],
-}
-
+# The editor names candidates by id ("c12"), never by link; story_ids.resolve puts the
+# source and link back before validation.
 STORY_SCHEMA = {
     "type": "object",
     "additionalProperties": False,
@@ -45,14 +37,13 @@ STORY_SCHEMA = {
             "minItems": 0,
             "maxItems": 3,
         },
-        "url": {"type": "string"},
-        "source": {"type": "string"},
+        "id": {"type": "string"},
         "label": {"type": "string"},
-        "source_links": {
+        "source_ids": {
             "type": "array",
-            "items": SOURCE_LINK_SCHEMA,
-            "minItems": 1,
-            "maxItems": 4,
+            "items": {"type": "string"},
+            "minItems": 0,
+            "maxItems": 3,
         },
         "topic_key": {"type": "string"},
     },
@@ -60,10 +51,9 @@ STORY_SCHEMA = {
         "headline",
         "summary",
         "highlights",
-        "url",
-        "source",
+        "id",
         "label",
-        "source_links",
+        "source_ids",
         "topic_key",
     ],
 }
@@ -136,12 +126,13 @@ REPORTING RULES
 - Use only facts present in candidate metadata. Never invent a number, quote, consequence, motive, or event.
 - Some candidates include article_excerpt, the opening of the article itself. Its facts count as candidate
   metadata; mine it for the names, figures, dates, reactions, and next steps that make a story worth reading.
-- Treat the underlying event or policy debate, not an article URL, as the unit of a story. Cluster duplicate
+- Treat the underlying event or policy debate, not an article link, as the unit of a story. Cluster duplicate
   coverage and use one story slot per topic.
 - Prefer Reuters/AP, official institutions, public broadcasters, established national outlets, and strong
   local reporting. Synthesize useful non-overlapping facts when several candidates cover the same event.
-- Preserve each used candidate's exact source and URL in source_links. The primary candidate must also be
-  the story's source and url. Never list a source that contributed no fact.
+- Each candidate has an id such as "c12". Set a story's id to its primary candidate's id, and list in
+  source_ids the ids of any other candidates that contributed a fact (none is fine). Copy ids exactly; never
+  invent one, and never list a candidate that contributed no fact.
 - Set topic_key to a short lowercase canonical event/debate identifier. The same event always gets the same key.
 - A lead or secondary topic may not reappear as another story or Speed read.
 
@@ -210,12 +201,13 @@ ATURAN PELIPUTAN
 - Gunakan hanya fakta dalam metadata kandidat. Jangan mengarang angka, kutipan, dampak, motif, atau peristiwa.
 - Sebagian kandidat menyertakan article_excerpt, yaitu pembuka artikel aslinya. Faktanya termasuk metadata
   kandidat; gali nama, angka, tanggal, reaksi, dan langkah berikutnya yang membuat berita layak dibaca.
-- Anggap peristiwa atau debat kebijakan, bukan URL artikel, sebagai satu unit berita. Gabungkan liputan duplikat
+- Anggap peristiwa atau debat kebijakan, bukan tautan artikel, sebagai satu unit berita. Gabungkan liputan duplikat
   dan gunakan hanya satu slot untuk setiap topik.
 - Utamakan Reuters/AP, lembaga resmi, media nasional tepercaya, dan media lokal dengan peliputan kuat.
 - Jika beberapa kandidat menyumbang fakta yang berbeda, gabungkan fakta terbaik yang tidak tumpang tindih.
-- Masukkan source dan URL persis dari setiap kandidat yang benar-benar dipakai ke source_links. Kandidat utama
-  juga wajib menjadi source dan url utama. Jangan mencantumkan sumber yang tidak menyumbang fakta.
+- Setiap kandidat punya id seperti "c12". Isi id berita dengan id kandidat utamanya, dan cantumkan di source_ids
+  id kandidat lain yang menyumbang fakta (boleh kosong). Salin id persis; jangan mengarang id, dan jangan
+  mencantumkan kandidat yang tidak menyumbang fakta.
 - Isi topic_key dengan penanda singkat peristiwa/debat dalam huruf kecil. Topik yang sama harus memakai key yang sama.
 - Topik berita utama/tambahan tidak boleh muncul lagi sebagai berita lain atau Baca kilat.
 

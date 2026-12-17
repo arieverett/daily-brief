@@ -426,7 +426,7 @@ Rules: at most {max_items} items, most remarkable first. Use only facts in the h
 summary you were given; never add numbers, names or details that aren't there. Each item:
 emoji (one sport emoji), label (the school, team or athlete, 2 to 5 words, with the city for
 high school, e.g. "Chandler Hamilton"), text (one sentence, at most 28 words, plain and
-specific, no em dashes, no hype words like "insane"), url (the candidate's url, exactly).
+specific, no em dashes, no hype words like "insane"), id (the candidate's id, exactly).
 """
 
 BIG_PLAYS_SCHEMA: dict[str, Any] = {
@@ -439,12 +439,12 @@ BIG_PLAYS_SCHEMA: dict[str, Any] = {
             "items": {
                 "type": "object",
                 "additionalProperties": False,
-                "required": ["emoji", "label", "text", "url"],
+                "required": ["emoji", "label", "text", "id"],
                 "properties": {
                     "emoji": {"type": "string"},
                     "label": {"type": "string"},
                     "text": {"type": "string"},
-                    "url": {"type": "string"},
+                    "id": {"type": "string"},
                 },
             },
         }
@@ -529,17 +529,19 @@ def pick_big_plays(
         teams=", ".join(team_labels),
         max_items=config.max_items,
     )
+    from .story_ids import candidate_id, resolve_url
+
     prompt = f"Edition date: {day.isoformat()}. Candidate headlines as JSON:\n\n" + json.dumps(
         [
             {
+                "id": candidate_id(index),
                 "region": c.country,
                 "title": c.title,
                 "source": c.source,
                 "published_at": c.published_at.isoformat() if c.published_at else "unknown",
                 "summary": c.summary[:400],
-                "url": c.url,
             }
-            for c in candidates
+            for index, c in enumerate(candidates)
         ],
         ensure_ascii=False,
     )
@@ -552,7 +554,13 @@ def pick_big_plays(
         schema_name="big_plays",
         retries=2,
     )
-    return check_big_plays(list(payload.get("items") or []), candidates, config.max_items)
+    items = [
+        {**item, "url": resolve_url(item.get("id"), candidates)}
+        if "url" not in item
+        else item
+        for item in (payload.get("items") or [])
+    ]
+    return check_big_plays(items, candidates, config.max_items)
 
 
 def big_plays_lookback(day: date) -> int:

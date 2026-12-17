@@ -156,7 +156,9 @@ def prefix_subject(subject: str, title: str) -> str:
 
 
 def prompt(candidates: list[Candidate], day: date) -> str:
-    payload = [candidate.prompt_dict() for candidate in candidates]
+    from .story_ids import prompt_payload
+
+    payload = prompt_payload(candidates)
     return (
         f"Create the edition for {day.isoformat()}. "
         f"Use date_label '{date_label(day)}'. "
@@ -193,6 +195,7 @@ def create_regional_edition(
         _generate_structured_output,
         _with_regeneration,
     )
+    from .story_ids import resolve
 
     names = set(profile.region_names)
     candidates = [candidate for candidate in candidates if candidate.country in names]
@@ -214,6 +217,7 @@ def create_regional_edition(
             schema_name="regional_brief",
             retries=OPENAI_MAX_RETRIES,
         )
+        payload = resolve(payload, candidates)
         edition = edition_from_payload(payload, profile)
         # The date is ours, not the model's: it keys duplicate protection.
         edition = replace(

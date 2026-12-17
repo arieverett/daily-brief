@@ -118,7 +118,7 @@ CHOOSING THE THEME
 THE STORIES
 - Each section gets 3-5 stories, every one about the theme AND about that section's place. Use only that
   section's candidates; a story never appears in two sections.
-- Each story is a different angle built on its own primary candidate (different url and topic_key): the hook
+- Each story is a different angle built on its own primary candidate (different id and topic_key): the hook
   this week, how big it's gotten (the numbers), the people and places behind it, the money, the culture
   around it, what's next. Order them so the section reads like one story told in chapters.
 - The first story in each section is its lead: 110-170 words in 2-4 short paragraphs. The others are 70-130
@@ -153,7 +153,7 @@ MEMILIH TEMA
 
 BERITA-BERITANYA
 - Bagian indonesia berisi 3-5 berita, semuanya tentang tema itu DAN tentang Indonesia (utamakan Bandung bila ada).
-- Setiap berita mengambil sudut berbeda dengan kandidat utamanya sendiri (url dan topic_key berbeda): pemicunya
+- Setiap berita mengambil sudut berbeda dengan kandidat utamanya sendiri (id dan topic_key berbeda): pemicunya
   pekan ini, seberapa besar sekarang (angka), orang dan tempat di baliknya, uangnya, budayanya, apa selanjutnya.
   Urutkan agar terbaca seperti satu cerita dalam beberapa bab.
 - Berita pertama adalah berita utama: 110-170 kata dalam 2-4 paragraf pendek. Lainnya 70-130 kata dalam 2-3
@@ -210,7 +210,9 @@ def instructions(
 
 
 def _prompt(candidates: list[Candidate], day: date, indonesian: bool) -> str:
-    payload = json.dumps([candidate.prompt_dict() for candidate in candidates], ensure_ascii=False)
+    from .story_ids import prompt_payload
+
+    payload = json.dumps(prompt_payload(candidates), ensure_ascii=False)
     if indonesian:
         return (
             f"Buat edisi Minggu untuk {day.isoformat()}. Berikut kandidat berita sepekan terakhir "
@@ -296,6 +298,7 @@ def create_sunday_edition(
     profile: RegionalProfile | None = None,
 ) -> NewsletterEdition:
     from .editor import OPENAI_MAX_RETRIES, _generate_structured_output, _with_regeneration
+    from .story_ids import resolve
 
     sections = sections_for(edition_name, profile)
     countries = {section.country for section in sections}
@@ -317,6 +320,7 @@ def create_sunday_edition(
             schema_name="sunday_brief",
             retries=OPENAI_MAX_RETRIES,
         )
+        payload = resolve(payload, candidates)
         edition = build_edition(payload, edition_name=edition_name, day=day, profile=profile)
         validated = validate_edition(edition, candidates, themed=True)
         _check_sections(validated)
