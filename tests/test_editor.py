@@ -93,6 +93,7 @@ def test_openai_sdk_contract_request_and_response_shape():
     `output_text` is read, which unit tests that mock our own helper can't see.
     """
     import httpx
+    from openai_fakes import streamed_ok
 
     seen: dict = {}
 
@@ -100,27 +101,7 @@ def test_openai_sdk_contract_request_and_response_shape():
         seen["path"] = request.url.path
         seen["auth"] = request.headers.get("authorization")
         seen["body"] = json.loads(request.content)
-        return httpx.Response(
-            200,
-            json={
-                "id": "resp_1",
-                "object": "response",
-                "created_at": 1790000000,
-                "model": "gpt-6.1-terra",
-                "status": "completed",
-                "output": [
-                    {
-                        "type": "message",
-                        "id": "msg_1",
-                        "status": "completed",
-                        "role": "assistant",
-                        "content": [
-                            {"type": "output_text", "text": '{"ok": true}', "annotations": []}
-                        ],
-                    }
-                ],
-            },
-        )
+        return streamed_ok("gpt-6.1-terra")
 
     schema = {
         "type": "object",
@@ -153,3 +134,4 @@ def test_openai_sdk_contract_request_and_response_shape():
         "strict": True,
     }
     assert body["reasoning"] == {"effort": "low"}
+    assert body["stream"] is True

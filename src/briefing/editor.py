@@ -29,6 +29,8 @@ from .models import (
 )
 
 MIN_CANDIDATES_PER_COUNTRY = 6
+# Requests are streamed (openai_models), so this is the longest silence allowed between
+# events, not a cap on how long an edition may take to write.
 OPENAI_TIMEOUT_SECONDS = 300.0
 OPENAI_MAX_RETRIES = 1
 # Extra full regenerations when the model's output can't be parsed or validated

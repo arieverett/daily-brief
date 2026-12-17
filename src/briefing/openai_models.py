@@ -19,7 +19,7 @@ import re
 from collections.abc import Iterable
 from typing import Any
 
-from openai import BadRequestError, NotFoundError
+from openai import APIConnectionError, APITimeoutError, BadRequestError, NotFoundError
 
 # Last resorts, tried after the newest same-tier model. Luna is the cheapest current
 # model: weaker writing, but a slightly plainer brief beats no brief.
@@ -104,18 +104,58 @@ def _candidates(client: Any, retired: str, tried: set[str]) -> Iterable[str]:
             yield model
 
 
+class StreamFailedError(RuntimeError):
+    """OpenAI reported a failed or incomplete response partway through the stream."""
+
+
+def _stream_once(client: Any, body: dict[str, Any]) -> Any:
+    """Stream one response and return the finished Response object.
+
+    Streaming matters for long editions: without it OpenAI sends nothing until the whole
+    edition is written, so a slow generation (gpt-6.1-terra took over 5 minutes for the
+    standard edition on Dec 17, 2026) trips the client's read timeout and the send fails.
+    With streaming, events keep arriving, and the timeout only fires on a real stall.
+    """
+    final = None
+    for event in client.responses.create(**body, stream=True):
+        kind = getattr(event, "type", "")
+        if kind == "response.completed":
+            final = event.response
+        elif kind in ("response.failed", "response.incomplete"):
+            response = getattr(event, "response", None)
+            detail = getattr(response, "error", None) or getattr(
+                response, "incomplete_details", None
+            )
+            raise StreamFailedError(f"OpenAI {kind.split('.')[-1]}: {detail}")
+        elif kind == "error":
+            raise StreamFailedError(f"OpenAI stream error: {getattr(event, 'message', event)}")
+    if final is None:
+        raise StreamFailedError("OpenAI stream ended without a completed response")
+    return final
+
+
+def _stream(client: Any, body: dict[str, Any]) -> Any:
+    # The SDK retries connection errors before the stream starts; a stream that drops or
+    # stalls partway is retried here once.
+    try:
+        return _stream_once(client, body)
+    except (APITimeoutError, APIConnectionError, StreamFailedError) as exc:
+        print(f"  OpenAI stream failed ({exc!r}); retrying once.", flush=True)
+        return _stream_once(client, body)
+
+
 def _create(client: Any, model: str, request: dict[str, Any]) -> Any:
     body = {"model": model, **request}
     if supports_reasoning(model):
         body["reasoning"] = {"effort": "low"}
     try:
-        return client.responses.create(**body)
+        return _stream(client, body)
     except BadRequestError as exc:
         if "reasoning" not in body or not _rejects_reasoning(exc):
             raise
         print(f"  {model} rejected the reasoning setting; retrying without it.", flush=True)
         body.pop("reasoning")
-        return client.responses.create(**body)
+        return _stream(client, body)
 
 
 def create_response(client: Any, model: str, request: dict[str, Any]) -> Any:

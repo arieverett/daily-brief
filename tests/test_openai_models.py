@@ -4,6 +4,7 @@ import json
 
 import httpx
 import pytest
+from openai_fakes import streamed_failure, streamed_ok
 
 from briefing import editor, modelcheck, openai_models
 
@@ -17,14 +18,7 @@ def _fresh(monkeypatch):
 
 
 def _ok(model: str) -> httpx.Response:
-    return httpx.Response(200, json={
-        "id": "resp_1", "object": "response", "created_at": 1790000000, "model": model,
-        "status": "completed",
-        "output": [{
-            "type": "message", "id": "msg_1", "status": "completed", "role": "assistant",
-            "content": [{"type": "output_text", "text": '{"ok": true}', "annotations": []}],
-        }],
-    })
+    return streamed_ok(model)
 
 
 def _retired(model: str) -> httpx.Response:
@@ -117,6 +111,41 @@ def test_reasoning_rejected_is_retried_without_it():
 
     assert _call(handler, model="gpt-7-terra") == {"ok": True}
     assert [("reasoning" in b) for b in bodies] == [True, False]
+
+
+def test_requests_are_streamed():
+    bodies = []
+
+    def handler(request):
+        body = json.loads(request.content)
+        bodies.append(body)
+        return _ok(body["model"])
+
+    assert _call(handler, model="gpt-6.1-terra") == {"ok": True}
+    # Dec 17, 2026: the standard edition took >5 min on gpt-6.1-terra; unstreamed, OpenAI
+    # sent nothing until it finished, so the read timeout fired twice and the send failed.
+    assert bodies[0]["stream"] is True
+
+
+def test_failed_stream_is_retried_once(capsys):
+    calls = []
+
+    def handler(request):
+        calls.append(1)
+        model = json.loads(request.content)["model"]
+        return streamed_failure(model) if len(calls) == 1 else _ok(model)
+
+    assert _call(handler, model="gpt-6.1-terra") == {"ok": True}
+    assert len(calls) == 2
+    assert "retrying once" in capsys.readouterr().out
+
+
+def test_stream_failing_twice_raises():
+    def handler(request):
+        return streamed_failure(json.loads(request.content)["model"])
+
+    with pytest.raises(openai_models.StreamFailedError, match="server_error|server had"):
+        _call(handler, model="gpt-6.1-terra")
 
 
 def test_tiers_and_reasoning_support():
